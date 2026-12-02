@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.sql.gz
+*.dump
+mattermost_mysql_backup_*.sql
+.mattermost_migration_completed
+mattermost-artifacts/
+lab-artifacts/
+__pycache__/

@@ -1,0 +1,11 @@
+.git
+.github
+.env
+lab-artifacts
+__pycache__
+.env.*
+*.dump
+*.sql.gz
+mattermost_mysql_backup_*.sql
+.mattermost_migration_completed
+mattermost-artifacts/

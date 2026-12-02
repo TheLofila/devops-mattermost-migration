@@ -1,0 +1,55 @@
+name: romanov-pr4-legacy
+
+services:
+  mattermost:
+    image: mattermost/mattermost-team-edition:9.5.0
+    environment:
+      MM_SQLSETTINGS_DRIVERNAME: mysql
+      MM_SQLSETTINGS_DATASOURCE: "mmuser:${DB_MYSQL_PASSWORD:?Set DB_MYSQL_PASSWORD}@tcp(mysql:3306)/mattermost?charset=utf8mb4,utf8&writeTimeout=30s"
+      MM_SERVICESETTINGS_SITEURL: http://127.0.0.1:8065
+      MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"
+      MM_PLUGINSETTINGS_ENABLE: "false"
+    ports:
+      - "127.0.0.1:8065:8065"
+    volumes:
+      - mattermost_data:/mattermost/data
+      - mattermost_logs:/mattermost/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [migration]
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_MYSQL_ROOT_PASSWORD:?Set DB_MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: mattermost
+      MYSQL_USER: mmuser
+      MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:?Set DB_MYSQL_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -NBe 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 45
+      start_period: 15s
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [migration]
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  mattermost_logs:
+  mattermost_data:
+    external: true
+    name: romanov-pr4_mattermost_data
+
+networks:
+  migration:
+    external: true
+    name: romanov-pr4_mattermost_network

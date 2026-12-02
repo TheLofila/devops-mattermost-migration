@@ -1,0 +1,81 @@
+name: Idempotent Mattermost Migration & Upgrade
+
+on:
+  push:
+    branches: [migration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: romanov-mattermost-practice04
+  cancel-in-progress: false
+
+jobs:
+  migrate-and-deploy:
+    if: github.repository == 'TheLofila/devops-mattermost-migration' && github.ref == 'refs/heads/migration'
+    runs-on: [self-hosted, Windows, X64, romanov-practice03]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+    env:
+      DB_MYSQL_ROOT_PASSWORD: ${{ secrets.DB_MYSQL_ROOT_PASSWORD }}
+      DB_MYSQL_PASSWORD: ${{ secrets.DB_MYSQL_PASSWORD }}
+      DB_POSTGRES_PASSWORD: ${{ secrets.DB_POSTGRES_PASSWORD }}
+      MM_TEST_PASSWORD: ${{ secrets.MM_TEST_PASSWORD }}
+    steps:
+      - name: Checkout trusted migration branch
+        id: checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Validate configuration
+        run: node mattermost/migrate.cjs validate
+
+      - name: Check migration status
+        id: state
+        run: node mattermost/migrate.cjs status
+
+      - name: Backup legacy MySQL and user files
+        if: steps.state.outputs.needs_migration == 'true'
+        run: node mattermost/migrate.cjs backup
+
+      - name: Start target PostgreSQL and prepare native schema
+        if: steps.state.outputs.needs_migration == 'true'
+        run: node mattermost/migrate.cjs prepare
+
+      - name: Run pgloader and verify transferred SQL data
+        if: steps.state.outputs.needs_migration == 'true'
+        run: node mattermost/migrate.cjs transfer
+
+      - name: Apply intermediate Mattermost schema versions
+        if: steps.state.outputs.needs_finalize == 'true'
+        run: node mattermost/migrate.cjs upgrade
+
+      - name: Deploy upgraded Mattermost
+        run: node mattermost/migrate.cjs deploy
+
+      - name: Run Mattermost health checks
+        run: node mattermost/migrate.cjs health
+
+      - name: Verify preserved SQL records and application data
+        run: node mattermost/migrate.cjs verify
+
+      - name: Mark migration completed and retire legacy containers
+        run: node mattermost/migrate.cjs finalize
+
+      - name: Collect redacted diagnostic logs
+        if: always() && steps.checkout.outcome == 'success'
+        run: node mattermost/migrate.cjs diagnostics
+
+      - name: Publish safe migration evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: romanov-mattermost-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/romanov-mattermost-evidence/
+          if-no-files-found: warn
+          retention-days: 30
