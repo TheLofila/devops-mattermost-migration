@@ -131,6 +131,7 @@ function snapshot(mode) {
     assert.match(id, /^[a-z0-9]{26}$/);
   }
   const { userId, teamId, channelId } = fixture;
+  const postIds = fixture.posts.map(post => `'${post.id}'`).join(',');
   const build = mode === 'mysql' ? 'JSON_OBJECT' : 'json_build_object';
   const query = mode === 'mysql' ? mysql : postgres;
   const rows = (fields, table, clause) => query(`SELECT ${build}(${fields}) FROM ${table} WHERE ${clause};`)
@@ -143,7 +144,7 @@ function snapshot(mode) {
     members: rows("'channelId', ChannelId, 'userId', UserId", 'ChannelMembers',
       `ChannelId = '${channelId}' AND UserId = '${userId}'`),
     posts: rows("'id', Id, 'userId', UserId, 'message', Message", 'Posts',
-      `ChannelId = '${channelId}' AND UserId = '${userId}' AND DeleteAt = 0 AND Type = '' ORDER BY CreateAt, Id`),
+      `ChannelId = '${channelId}' AND UserId = '${userId}' AND DeleteAt = 0 AND Id IN (${postIds}) ORDER BY CreateAt, Id`),
     files: files.length ? rows("'id', Id, 'postId', PostId, 'name', Name, 'size', Size", 'FileInfo',
       `Id IN (${files.map(id => `'${id}'`).join(',')}) ORDER BY Id`) : [],
   };
@@ -353,8 +354,9 @@ function recoveryProbe() {
       WITH include drop, create tables, create no indexes, workers = 2, concurrency = 1
       INCLUDING ONLY TABLE NAMES MATCHING ~/^Posts$/;
     `, 'include-drop');
-    const rows = postgres('SELECT count(*) FROM mattermost.posts;', name);
-    assert.equal(Number(rows), read('source-snapshot.json').rows.posts.length);
+    const rows = postgres("SELECT json_build_object('id',id,'message',message) FROM mattermost.posts WHERE type='' ORDER BY createat,id;", name)
+      .split(/\r?\n/).map(line => JSON.parse(line));
+    assert.deepEqual(rows, read('source-snapshot.json').rows.posts.map(({ id, message }) => ({ id, message })));
     assert.equal(postgres("SELECT count(*) FROM information_schema.columns WHERE table_schema='mattermost' AND table_name='posts' AND column_name='probe';", name), '0');
     note('include drop replaced the partial Posts table in a disposable PostgreSQL instance.');
   } finally {
