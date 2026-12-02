@@ -143,7 +143,7 @@ function snapshot(mode) {
     members: rows("'channelId', ChannelId, 'userId', UserId", 'ChannelMembers',
       `ChannelId = '${channelId}' AND UserId = '${userId}'`),
     posts: rows("'id', Id, 'userId', UserId, 'message', Message", 'Posts',
-      `ChannelId = '${channelId}' AND UserId = '${userId}' AND DeleteAt = 0 ORDER BY CreateAt, Id`),
+      `ChannelId = '${channelId}' AND UserId = '${userId}' AND DeleteAt = 0 AND Type = '' ORDER BY CreateAt, Id`),
     files: files.length ? rows("'id', Id, 'postId', PostId, 'name', Name, 'size', Size", 'FileInfo',
       `Id IN (${files.map(id => `'${id}'`).join(',')}) ORDER BY Id`) : [],
   };
