@@ -15,7 +15,8 @@ async function main() {
     const browserMode = page.getByText('View in Browser', { exact: true });
     await login.or(browserMode).first().waitFor({ timeout: 15_000 });
     if (await browserMode.isVisible()) {
-      await page.getByText('Remember my preference', { exact: true }).click();
+      const remember = page.locator('label.get-app__preference').filter({ hasText: 'Remember my preference' });
+      if (await remember.count()) await remember.click({ timeout: 10_000 });
       await browserMode.click();
     }
     await login.fill('romanov_lab');
