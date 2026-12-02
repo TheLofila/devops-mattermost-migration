@@ -315,7 +315,7 @@ function prepare() {
   assert.match(identity, /^mattermost:[0-9]+$/);
   if (exists('target-owner.json')) assert.equal(read('target-owner.json').cluster, identity);
   else save('target-owner.json', { cluster: identity });
-  postgres('DROP SCHEMA IF EXISTS mattermost CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION mmuser;');
+  postgres('DROP SCHEMA IF EXISTS mattermost CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION mmuser; ALTER ROLE mmuser SET search_path TO public;');
   mattermostSchema('9.5.0');
   note('Dedicated target identity validated. PostgreSQL 15 ready with native Mattermost 9.5.0 schema.');
 }
@@ -382,7 +382,8 @@ function transfer() {
          $$ DROP INDEX IF EXISTS mattermost.idx_posts_message_txt; $$,
          $$ DROP INDEX IF EXISTS mattermost.idx_fileinfo_content_txt; $$
     AFTER LOAD DO
-         $$ ALTER SCHEMA mattermost RENAME TO public; $$;
+         $$ ALTER SCHEMA mattermost RENAME TO public; $$,
+         $$ ALTER ROLE mmuser SET search_path TO public; $$;
   `, 'data');
   postgres("CREATE INDEX IF NOT EXISTS idx_posts_message_txt ON public.posts USING gin(to_tsvector('english', message)); CREATE INDEX IF NOT EXISTS idx_fileinfo_content_txt ON public.fileinfo USING gin(to_tsvector('english', content));");
   const checkpoint = { cluster: cluster(), snapshot: shaFile(field('source-snapshot.json')), versions: ['9.5.0'] };
